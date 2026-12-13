@@ -1,0 +1,84 @@
+{
+  "name": "MediCold Sensor Simulator",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "600cdc4a-01e9-42fe-92c3-941aecb04e82",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst SECRET = 'YOUR_SECRET';\nconst batch_id = 'B101';\nconst device_id = 'sensor-01';\n\n// About 1 in 4 readings is an excursion (11.0-13.0), otherwise normal (3.0-7.0)\nconst isExcursion = Math.random() < 0.25;\nconst value = isExcursion ? 11 + Math.random() * 2 : 3 + Math.random() * 4;\nconst temp = value.toFixed(1); // text string, 1 decimal\n\nconst timestamp = new Date().toISOString();\n\nconst payload = [batch_id, device_id, temp, timestamp].join('|');\nconst signature = crypto.createHmac('sha256', SECRET).update(payload).digest('hex');\n\nreturn [{ json: { batch_id, device_id, temp, timestamp, signature } }];"
+      },
+      "id": "804ab311-07ec-4d15-81ca-6c886a43d641",
+      "name": "Generate Signed Reading",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hanaibrahimsheik.app.n8n.cloud/webhook/sensor",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ batch_id: $json.batch_id, device_id: $json.device_id, temp: $json.temp, timestamp: $json.timestamp, signature: $json.signature }) }}",
+        "options": {}
+      },
+      "id": "6ca1d0db-adb2-41de-a090-f0987eb08f25",
+      "name": "Send to Sensor Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Generate Signed Reading",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Signed Reading": {
+      "main": [
+        [
+          {
+            "node": "Send to Sensor Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "1c65ca62-93b1-4c8b-a5f9-08381cd6dc11",
+  "meta": {
+    "instanceId": "cd916b164592ad9bbf848284427468a52dbf548b27e3a550f912e505291e941a"
+  },
+  "nodeGroups": [],
+  "id": "KC7AkuOoEL4tGJG1",
+  "tags": []
+}

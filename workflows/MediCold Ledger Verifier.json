@@ -1,0 +1,128 @@
+{
+  "name": "MediCold Ledger Verifier",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "verify",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "106132c9-19fc-455c-ac69-679a9c97f557",
+      "name": "Verify Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "29b0760a-ec23-4ce4-b7c5-a7d619b3479f"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BrP94QfjC2srrIrh",
+          "cachedResultName": "ledger"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "batch_id",
+              "keyValue": "={{ $('Verify Webhook').item.json.query.batch }}"
+            }
+          ]
+        },
+        "returnAll": true,
+        "orderBy": true,
+        "orderByColumn": "id",
+        "orderByDirection": "ASC"
+      },
+      "id": "c9a856b3-8e52-457a-82c2-8e6fe41a8e2a",
+      "name": "Get Batch Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst query = $('Verify Webhook').first().json.query || {};\nconst batch = query.batch !== undefined ? String(query.batch) : '';\nconst rows = $input.all()\n  .map(i => i.json)\n  .filter(r => r && r.id !== undefined && r.id !== null)\n  .sort((a, b) => Number(a.id) - Number(b.id));\n\nif (!batch || rows.length === 0) {\n  return [{ json: { batch, status: 'not_found', tampered_at_row: null, total_blocks: 0 } }];\n}\n\nlet tamperedAt = null;\nfor (let i = 0; i < rows.length; i++) {\n  const r = rows[i];\n  const prevHash = String(r.prev_hash ?? '');\n  const expectedPrev = i === 0 ? 'GENESIS' : String(rows[i - 1].hash ?? '');\n  // Same formula and temp formatting as Compute Hash: prev_hash + batch_id + temp (raw string) + timestamp\n  const recomputed = crypto.createHash('sha256')\n    .update(prevHash + String(r.batch_id) + String(r.temp) + String(r.timestamp))\n    .digest('hex');\n  if (prevHash !== expectedPrev || recomputed !== String(r.hash ?? '')) {\n    tamperedAt = i + 1;\n    break;\n  }\n}\n\nreturn [{ json: {\n  batch,\n  status: tamperedAt === null ? 'intact' : 'tampered',\n  tampered_at_row: tamperedAt,\n  total_blocks: rows.length,\n} }];"
+      },
+      "id": "d85f9765-474a-4dd6-baaf-1616e1a4cc22",
+      "name": "Verify Chain",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "ced68a97-058e-4c6b-a1b8-681781eaeb4f",
+      "name": "Respond with Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Verify Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get Batch Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Batch Rows": {
+      "main": [
+        [
+          {
+            "node": "Verify Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Chain": {
+      "main": [
+        [
+          {
+            "node": "Respond with Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "3001cb62-e2d5-4794-9ad0-190936268563",
+  "meta": {
+    "instanceId": "cd916b164592ad9bbf848284427468a52dbf548b27e3a550f912e505291e941a"
+  },
+  "nodeGroups": [],
+  "id": "AUXcSYDf2524iWCl",
+  "tags": []
+}

@@ -1,0 +1,306 @@
+{
+  "name": "MediCold Sensor Ledger",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sensor",
+        "options": {}
+      },
+      "id": "3e2897ec-7ff7-411f-af80-fe41942a3847",
+      "name": "Sensor Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        80
+      ],
+      "webhookId": "dd9e1623-a4f3-46b0-bee5-b65ff64b6347"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst SECRET = 'YOUR_SECRET';\nconst out = [];\nfor (const item of $input.all()) {\n  const b = item.json.body || {};\n  const { batch_id, device_id, temp, timestamp, signature } = b;\n  if ([batch_id, device_id, temp, timestamp, signature].some(v => v === undefined || v === null || v === '')) {\n    throw new Error('Missing required field in payload');\n  }\n  const message = batch_id + '|' + device_id + '|' + temp + '|' + timestamp;\n  const expected = crypto.createHmac('sha256', SECRET).update(message).digest('hex');\n  const given = String(signature).toLowerCase();\n  const valid = given.length === expected.length &&\n    crypto.timingSafeEqual(Buffer.from(given, 'utf8'), Buffer.from(expected, 'utf8'));\n  if (!valid) {\n    throw new Error('Invalid signature for batch ' + batch_id + ' - workflow stopped');\n  }\n  out.push({ json: { batch_id: String(batch_id), device_id: String(device_id), temp: Number(temp), temp_raw: String(temp), timestamp: String(timestamp) } });\n}\nreturn out;"
+      },
+      "id": "281c2064-9f85-43aa-b7d1-1ac2b926f740",
+      "name": "Verify Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "or",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.temp }}",
+              "rightValue": 2,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            },
+            {
+              "leftValue": "={{ $json.temp }}",
+              "rightValue": 8,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e017af50-81fa-41ff-9aca-4c0f1e71e55d",
+      "name": "Temp Out of Range?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_CHAT_ID",
+        "text": "=Temperature alert: batch {{ $json.batch_id }} on device {{ $json.device_id }} reported {{ $json.temp }}°C at {{ $json.timestamp }} (safe range 2-8°C).",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "048fa470-2541-481f-b4e7-a66cc1ff8c72",
+      "name": "Send Temperature Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        0
+      ],
+      "webhookId": "7bbb2edb-18e0-42d0-a8ba-473a9841ef4a",
+      "credentials": {
+        "telegramApi": {
+          "id": "FSTgClljB1TACuGL",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BrP94QfjC2srrIrh",
+          "cachedResultName": "ledger"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "batch_id",
+              "keyValue": "={{ $('Verify Signature').item.json.batch_id }}"
+            }
+          ]
+        },
+        "limit": 1,
+        "orderBy": true
+      },
+      "id": "e5610410-4745-4c58-9987-78b20311aa30",
+      "name": "Get Last Ledger Row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        80
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst reading = $('Verify Signature').first().json;\nconst last = $input.first() ? $input.first().json : {};\nconst prev_hash = last && last.hash ? String(last.hash) : 'GENESIS';\nconst hash = crypto.createHash('sha256')\n  .update(prev_hash + reading.batch_id + reading.temp_raw + reading.timestamp)\n  .digest('hex');\nreturn [{ json: { batch_id: reading.batch_id, temp: reading.temp_raw, timestamp: reading.timestamp, prev_hash, hash } }];"
+      },
+      "id": "7d4ddf26-a575-4579-b7bf-34ebeaa843f8",
+      "name": "Compute Hash",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BrP94QfjC2srrIrh",
+          "cachedResultName": "ledger"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "batch_id": "={{ $json.batch_id }}",
+            "temp": "={{ $json.temp }}",
+            "timestamp": "={{ $json.timestamp }}",
+            "prev_hash": "={{ $json.prev_hash }}",
+            "hash": "={{ $json.hash }}"
+          },
+          "schema": [
+            {
+              "id": "batch_id",
+              "displayName": "batch_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "temp",
+              "displayName": "temp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "prev_hash",
+              "displayName": "prev_hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hash",
+              "displayName": "hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "261838d1-2f47-42ce-8809-9337711b57c3",
+      "name": "Insert Ledger Row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        80
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Sensor Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Signature": {
+      "main": [
+        [
+          {
+            "node": "Temp Out of Range?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Temp Out of Range?": {
+      "main": [
+        [
+          {
+            "node": "Send Temperature Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Last Ledger Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Temperature Alert": {
+      "main": [
+        [
+          {
+            "node": "Get Last Ledger Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Last Ledger Row": {
+      "main": [
+        [
+          {
+            "node": "Compute Hash",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Hash": {
+      "main": [
+        [
+          {
+            "node": "Insert Ledger Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "71d2bce2-09c4-4e81-99f7-3ed4fad66789",
+  "meta": {
+    "instanceId": "cd916b164592ad9bbf848284427468a52dbf548b27e3a550f912e505291e941a"
+  },
+  "nodeGroups": [],
+  "id": "9Iu1EN1LF4RpYY2N",
+  "tags": []
+}
