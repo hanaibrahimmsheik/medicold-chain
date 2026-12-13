@@ -167,6 +167,6 @@ medicold-chain/
 
 ## 👤 Author
 
-Built by **Chai** as a cybersecurity + blockchain + IoT project for healthcare safety.
+Built by **Hana Ibrahim Sheik** as a cybersecurity + blockchain + IoT project for healthcare safety.
 
 > 🔒 **Never commit real secrets.** Keep `YOUR_SECRET`, your Telegram token and your chat ID out of this repository.
